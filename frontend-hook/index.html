@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StepForge3D Voice Engine</title>
+<script>
+  /* apply saved theme before paint (no flash) */
+  try {
+    var t = localStorage.getItem("sf3d-theme");
+    if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t);
+  } catch (e) {}
+</script>
+<style>
+  :root, [data-theme="dark"] {
+    --bg: #12151A;
+    --grid: rgba(255,255,255,0.04);
+    --card: #1A1F27;
+    --field: #0F1216;
+    --border: #2C3440;
+    --text: #E8EAED;
+    --muted: #8D97A6;
+    --accent: #FF6B1A;
+    --accent-hover: #FF8442;
+    --on-accent: #12151A;
+    --rec: #E5383B;
+    --ok: #3DDC97;
+    --err: #FF6B6B;
+    --shadow: 0 6px 24px rgba(0,0,0,0.35);
+    color-scheme: dark;
+  }
+  [data-theme="light"] {
+    --bg: #ECEEF1;
+    --grid: rgba(18,21,26,0.06);
+    --card: #FFFFFF;
+    --field: #F5F6F8;
+    --border: #D2D8E0;
+    --text: #12151A;
+    --muted: #5B6675;
+    --accent: #E85A0C;
+    --accent-hover: #C94D08;
+    --on-accent: #FFFFFF;
+    --rec: #D62828;
+    --ok: #12905B;
+    --err: #C62828;
+    --shadow: 0 4px 16px rgba(18,21,26,0.08);
+    color-scheme: light;
+  }
+
+  html {
+    background-color: var(--bg);
+    background-image:
+      linear-gradient(var(--grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 32px 32px;
+    min-height: 100%;
+  }
+  body {
+    font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+    max-width: 700px; margin: 40px auto; padding: 0 20px 40px;
+    color: var(--text);
+    transition: color .2s;
+  }
+
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 22px; }
+  h1 { margin: 0; font-size: 26px; letter-spacing: -0.3px; color: var(--text); }
+  h2 {
+    margin: 0 0 6px; font-size: 20px; color: var(--text);
+    display: flex; align-items: center; gap: 10px;
+  }
+  h2::before { content: ""; width: 10px; height: 10px; background: var(--accent); border-radius: 2px; flex: none; }
+
+  .card {
+    background: var(--card); padding: 22px; border-radius: 12px; margin-bottom: 20px;
+    border: 1px solid var(--border); border-top: 3px solid var(--accent);
+    box-shadow: var(--shadow);
+  }
+
+  label {
+    font-family: Consolas, "SF Mono", Menlo, "Courier New", monospace;
+    font-size: 13px; font-weight: bold; color: var(--muted);
+    margin-top: 14px; display: block;
+  }
+
+  select, textarea, button, input[type="file"] {
+    width: 100%; padding: 11px 12px; margin-top: 8px; border-radius: 8px;
+    border: 1px solid var(--border); font-size: 14px; box-sizing: border-box;
+  }
+  select, textarea, input[type="file"] { background: var(--field); color: var(--text); }
+  textarea { font-family: Consolas, "SF Mono", Menlo, "Courier New", monospace; resize: vertical; }
+  select:hover, textarea:hover, input[type="file"]:hover { border-color: var(--muted); }
+  select:focus-visible, textarea:focus-visible, input[type="file"]:focus-visible,
+  button:focus-visible, .theme-toggle:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px;
+  }
+  input[type="file"]::file-selector-button {
+    background: transparent; color: var(--accent); border: 1px solid var(--accent);
+    border-radius: 6px; padding: 6px 12px; margin-right: 12px; cursor: pointer; font-weight: bold;
+  }
+
+  button {
+    background: var(--accent); color: var(--on-accent); border: none; cursor: pointer;
+    font-weight: bold; font-size: 15px; padding: 13px 12px;
+    transition: background .15s, transform .1s;
+  }
+  button:hover { background: var(--accent-hover); }
+  button:active { transform: translateY(1px); }
+  button:disabled { background: var(--border); color: var(--muted); cursor: not-allowed; transform: none; }
+
+  /* pulsing mic while recording */
+  button.recording { background: var(--rec); color: #fff; animation: pulse 1.4s ease-out infinite; }
+  button.recording:hover { background: var(--rec); }
+  @keyframes pulse {
+    0%   { box-shadow: 0 0 0 0 rgba(229,56,59,0.65); }
+    70%  { box-shadow: 0 0 0 14px rgba(229,56,59,0); }
+    100% { box-shadow: 0 0 0 0 rgba(229,56,59,0); }
+  }
+
+  /* theme toggle */
+  .theme-toggle {
+    width: auto; margin: 0; padding: 8px 14px; border-radius: 999px;
+    background: var(--card); color: var(--text); border: 1px solid var(--border);
+    font-size: 13px; display: inline-flex; align-items: center; gap: 8px; flex: none;
+  }
+  .theme-toggle:hover { background: var(--card); border-color: var(--accent); }
+
+  audio { width: 100%; margin-top: 15px; }
+
+  .divider { border: none; border-top: 1px dashed var(--border); margin: 22px 0 0; }
+
+  /* limit hints shown before uploading */
+  .hint {
+    margin-top: 8px; font-size: 12px; line-height: 1.5; color: var(--muted);
+    font-family: Consolas, "SF Mono", Menlo, "Courier New", monospace;
+  }
+  .hint.over { color: var(--err); font-weight: bold; }
+
+  .status {
+    margin-top: 12px; min-height: 22px; color: var(--muted);
+    display: flex; align-items: center; gap: 10px;
+    font-family: Consolas, "SF Mono", Menlo, "Courier New", monospace; font-size: 13px;
+  }
+  .status.error { color: var(--err); }
+  .status.success { color: var(--ok); font-size: 18px; font-weight: bold; }
+
+  /* loading spinner */
+  .spinner {
+    width: 16px; height: 16px; flex: none; border-radius: 50%;
+    border: 2px solid var(--border); border-top-color: var(--accent);
+    animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  @media (prefers-reduced-motion: reduce) {
+    button.recording { animation: none; }
+    .spinner { animation-duration: 2s; }
+  }
+</style>
+</head>
+<body>
+
+<div class="top">
+  <h1>StepForge3D Voice Engine</h1>
+  <button class="theme-toggle" id="themeToggle" type="button" onclick="toggleTheme()" aria-label="Switch between dark and light mode">
+    <span id="themeIcon">☀️</span><span id="themeLabel">Light</span>
+  </button>
+</div>
+
+<div class="card" style="padding: 16px 22px;">
+  <label style="margin-top: 0;">🎙️ Output Voice (Applies to all translations)</label>
+  <select id="voicePreset" onchange="onVoiceChange()">
+    <option value="female">Female — Natural</option>
+    <option value="male">Male — Natural</option>
+    <option value="female_slow">Female — Slow & Clear</option>
+    <option value="male_slow">Male — Slow & Clear</option>
+  </select>
+</div>
+
+<div class="card">
+  <h2>Text → Speech</h2>
+  <label>English Text</label>
+  <textarea id="textInput" rows="3" oninput="updateCharCount()" placeholder="e.g. Wear safety gloves before starting the procedure."></textarea>
+  <div class="hint" id="charCounter"></div>
+
+  <label style="margin-top:22px;">Or upload a file with English text</label>
+  <input type="file" id="docFileInput" accept=".pdf,.docx,.txt,.png,.jpg,.jpeg,.bmp,.tif,.tiff,.webp" onchange="clearTextResult()">
+  <div class="hint" id="docHint"></div>
+  <button type="button" id="extractBtn" onclick="extractTextFromFile()">Read Text From File</button>
+
+  <hr class="divider">
+
+  <label>Target Language</label>
+  <select id="targetLang">
+    <option value="english">English</option>
+    <option value="hindi">Hindi (हिंदी)</option>
+    <option value="marathi">Marathi (मराठी)</option>
+    <option value="tamil">Tamil (தமிழ்)</option>
+    <option value="telugu">Telugu (తెలుగు)</option>
+    <option value="kannada">Kannada (ಕನ್ನಡ)</option>
+    <option value="bengali">Bengali (বাংলা)</option>
+    <option value="gujarati">Gujarati (ગુજરાતી)</option>
+  </select>
+
+  <button id="generateBtn" onclick="generateAudio()">Generate Audio</button>
+  <div class="status" id="textStatus"></div>
+  <audio id="textAudio" controls style="display:none;"></audio>
+</div>
+
+<h2>Speech → Speech</h2>
+  <label>Source Language (what's being spoken)</label>
+  <select id="sourceLang">
+    <option value="english">English</option>
+    <option value="hindi">Hindi (हिंदी)</option>
+    <option value="marathi">Marathi (मराठी)</option>
+    <option value="tamil">Tamil (தமிழ்)</option>
+    <option value="telugu">Telugu (తెలుగు)</option>
+    <option value="kannada">Kannada (ಕನ್ನಡ)</option>
+    <option value="bengali">Bengali (বাংলা)</option>
+    <option value="gujarati">Gujarati (ગુજરાતી)</option>
+  </select>
+
+  <label>Target Language (output)</label>
+  <select id="targetLang2">
+    <option value="english">English</option>
+    <option value="hindi">Hindi (हिंदी)</option>
+    <option value="marathi">Marathi (मराठी)</option>
+    <option value="tamil">Tamil (தமிழ்)</option>
+    <option value="telugu">Telugu (తెలుగు)</option>
+    <option value="kannada">Kannada (ಕನ್ನಡ)</option>
+    <option value="bengali">Bengali (বাংলা)</option>
+    <option value="gujarati">Gujarati (ગુજરાતી)</option>
+  </select>
+
+  <label>Option 1: Record Live</label>
+  <button id="recordBtn" onclick="toggleRecording()">🎙️ Start Recording</button>
+  <div class="hint" id="recHint"></div>
+
+  <label style="margin-top:22px;">Option 2: Upload Audio or Video File</label>
+  <input type="file" id="audioFileInput" accept="audio/*,video/*" onchange="clearVoiceResult()">
+  <div class="hint" id="audioHint"></div>
+  <button onclick="uploadAudioFile()">Upload & Convert</button>
+
+  <div class="status" id="voiceStatus"></div>
+  <audio id="voiceAudio" controls style="display:none;"></audio>
+</div>
+
+<script>
+const API_BASE = "http://127.0.0.1:8000";
+
+// ---------- Limits: these are the defaults; the real numbers are loaded from the server ----------
+const LIMITS = {
+  max_text_chars: 1000,
+  max_doc_mb: 10,
+  max_pdf_pages: 20,
+  max_audio_mb: 25,
+  max_audio_seconds: 60
+};
+
+function updateCharCount() {
+  const len = document.getElementById("textInput").value.length;
+  const el = document.getElementById("charCounter");
+  el.textContent = `${len} / ${LIMITS.max_text_chars} characters`;
+  el.classList.toggle("over", len > LIMITS.max_text_chars);
+}
+
+function renderLimitHints() {
+  document.getElementById("docHint").textContent =
+    `Allowed: PDF, Word (.docx), .txt or image · Max ${LIMITS.max_doc_mb} MB · ` +
+    `PDF up to ${LIMITS.max_pdf_pages} pages · Text is limited to ${LIMITS.max_text_chars} characters`;
+  document.getElementById("audioHint").textContent =
+    `Allowed: audio or video (.wav, .mp3, .m4a, .mp4 ...) · Max ${LIMITS.max_audio_mb} MB · ` +
+    `Max ${LIMITS.max_audio_seconds} seconds`;
+  document.getElementById("recHint").textContent =
+    `Recording stops automatically after ${LIMITS.max_audio_seconds} seconds`;
+  updateCharCount();
+}
+
+async function loadLimits() {
+  try {
+    const res = await fetch(`${API_BASE}/limits`);
+    if (res.ok) Object.assign(LIMITS, await res.json());
+  } catch (e) { /* server not reachable: keep the defaults */ }
+  renderLimitHints();
+}
+
+// ---------- File type lists (used for friendly messages) ----------
+const DOC_EXTS = [".pdf", ".docx", ".txt", ".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".webp"];
+const DOCLIKE_EXTS = DOC_EXTS.concat([".doc"]);
+const AUDIO_VIDEO_EXTS = [".wav", ".mp3", ".m4a", ".ogg", ".flac", ".webm", ".mp4", ".mkv", ".mov", ".avi", ".aac", ".wma"];
+
+function getExt(name) {
+  name = name.toLowerCase();
+  return name.includes(".") ? name.slice(name.lastIndexOf(".")) : "";
+}
+
+// ---------- Theme toggle ----------
+function applyThemeLabel() {
+  const dark = document.documentElement.getAttribute("data-theme") !== "light";
+  document.getElementById("themeIcon").textContent = dark ? "☀️" : "🌙";
+  document.getElementById("themeLabel").textContent = dark ? "Light" : "Dark";
+}
+function toggleTheme() {
+  const next = document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light";
+  document.documentElement.setAttribute("data-theme", next);
+  try { localStorage.setItem("sf3d-theme", next); } catch (e) {}
+  applyThemeLabel();
+}
+applyThemeLabel();
+
+// ---------- Status helper (spinner / check / error) ----------
+function setStatus(el, text, state) {
+  el.className = "status" + (state ? " " + state : "");
+  el.textContent = "";
+  if (state === "loading") {
+    const sp = document.createElement("span");
+    sp.className = "spinner";
+    el.appendChild(sp);
+  }
+  if (state === "success") {
+    el.textContent = "✓";
+    el.setAttribute("aria-label", "Done");
+    return;
+  }
+  if (text) {
+    const t = document.createElement("span");
+    t.textContent = text;
+    el.appendChild(t);
+  }
+}
+
+// ---------- Clear old results (tick, messages, audio player) ----------
+function clearResult(statusEl, audioEl) {
+  setStatus(statusEl, "");
+  audioEl.pause();
+  audioEl.style.display = "none";
+}
+function clearTextResult() {
+  clearResult(document.getElementById("textStatus"), document.getElementById("textAudio"));
+}
+function clearVoiceResult() {
+  clearResult(document.getElementById("voiceStatus"), document.getElementById("voiceAudio"));
+}
+function onVoiceChange() {
+  clearTextResult();
+  clearVoiceResult();
+}
+
+// ---------- Text to Speech: read text from an uploaded file ----------
+async function extractTextFromFile() {
+  const fileInput = document.getElementById("docFileInput");
+  const status = document.getElementById("textStatus");
+  const textBox = document.getElementById("textInput");
+  const audioEl = document.getElementById("textAudio");
+  const btn = document.getElementById("extractBtn");
+
+  if (!fileInput.files.length) {
+    alert("Please choose a file first.");
+    return;
+  }
+  const file = fileInput.files[0];
+  const ext = getExt(file.name);
+
+  // Friendly checks BEFORE sending anything to the server
+  if (AUDIO_VIDEO_EXTS.includes(ext)) {
+    setStatus(status, "⚠️ This is an audio or video file. Please use the Speech → Speech section below for it.", "error");
+    return;
+  }
+  if (ext === ".doc") {
+    setStatus(status, "⚠️ Old Word files (.doc) aren't supported. Please save it as .docx and upload again.", "error");
+    return;
+  }
+  if (!DOC_EXTS.includes(ext)) {
+    setStatus(status, "⚠️ This file type isn't supported. Please upload a PDF, Word (.docx), text (.txt) or image file.", "error");
+    return;
+  }
+  if (file.size > LIMITS.max_doc_mb * 1024 * 1024) {
+    const mb = (file.size / (1024 * 1024)).toFixed(1);
+    setStatus(status, `⚠️ This file is ${mb} MB. The limit is ${LIMITS.max_doc_mb} MB.`, "error");
+    return;
+  }
+
+  btn.disabled = true;
+  audioEl.pause();
+  audioEl.style.display = "none";
+  setStatus(status, "Reading text from the file... please wait", "loading");
+
+  try {
+    const formData = new FormData();
+    formData.append("file", file, file.name);
+
+    const res = await fetch(`${API_BASE}/extract-text`, { method: "POST", body: formData });
+    const data = await res.json();
+
+    if (!res.ok) {
+      setStatus(status, "⚠️ " + data.message, "error");
+      return;
+    }
+
+    textBox.value = data.text;
+    textBox.rows = Math.min(10, Math.max(3, Math.ceil(data.text.length / 60)));
+    updateCharCount();
+    setStatus(status, "✅ " + data.message);
+  } catch (err) {
+    setStatus(status, "Error reading the file. Check server is running.", "error");
+    console.error("Extract text error:", err);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// ---------- Text to Speech: generate audio ----------
+async function generateAudio() {
+  const text = document.getElementById("textInput").value;
+  const targetLang = document.getElementById("targetLang").value;
+  const status = document.getElementById("textStatus");
+  const audioEl = document.getElementById("textAudio");
+  const btn = document.getElementById("generateBtn");
+
+  if (!text.trim()) { alert("Please enter some text or upload a file."); return; }
+
+  if (text.trim().length > LIMITS.max_text_chars) {
+    setStatus(status,
+      `⚠️ The text is ${text.trim().length} characters long. The limit is ${LIMITS.max_text_chars} characters. ` +
+      "Please shorten it or split it into separate steps.", "error");
+    return;
+  }
+
+  btn.disabled = true;
+  audioEl.pause();
+  audioEl.style.display = "none";
+  setStatus(status, "Generating audio... please wait (longer text takes more time)", "loading");
+
+  const voice = document.getElementById("voicePreset").value;
+
+  try {
+    const res = await fetch(`${API_BASE}/generate-audio`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, target_lang: targetLang, voice })
+    });
+
+    if (res.status === 400) {
+      const errorData = await res.json();
+      setStatus(status, "⚠️ " + errorData.message, "error");
+      return;
+    }
+    if (!res.ok) throw new Error(`Request failed with status ${res.status}`);
+
+    const blob = await res.blob();
+    audioEl.src = URL.createObjectURL(blob);
+    audioEl.style.display = "block";
+    setStatus(status, "Done!", "success");
+  } catch (err) {
+    setStatus(status, "Error generating audio. Check server is running.", "error");
+    console.error("Generate audio error:", err);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// ---------- Speech to Speech: Live Recording ----------
+let mediaRecorder;
+let audioChunks = [];
+let isRecording = false;
+let recordTimer = null;
+
+async function toggleRecording(auto = false) {
+  const btn = document.getElementById("recordBtn");
+  const status = document.getElementById("voiceStatus");
+
+  if (!isRecording) {
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (err) {
+      setStatus(status, "⚠️ Microphone access was blocked. Please allow the microphone in your browser and try again.", "error");
+      return;
+    }
+
+    clearVoiceResult();  // remove the old tick and audio player
+    mediaRecorder = new MediaRecorder(stream);
+    audioChunks = [];
+
+    mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
+    mediaRecorder.onstop = sendRecording;
+
+    mediaRecorder.start();
+    isRecording = true;
+    btn.textContent = "⏹️ Stop Recording";
+    btn.classList.add("recording");
+    setStatus(status, `Recording... speak now (stops automatically after ${LIMITS.max_audio_seconds} seconds).`);
+
+    // Stop automatically at the time limit
+    recordTimer = setTimeout(() => { if (isRecording) toggleRecording(true); }, LIMITS.max_audio_seconds * 1000);
+  } else {
+    clearTimeout(recordTimer);
+    mediaRecorder.stop();
+    mediaRecorder.stream.getTracks().forEach(track => track.stop());  // release the microphone
+    isRecording = false;
+    btn.textContent = "🎙️ Start Recording";
+    btn.classList.remove("recording");
+    setStatus(status, auto
+      ? `Reached the ${LIMITS.max_audio_seconds}-second limit. Processing your speech...`
+      : "Processing your speech...", "loading");
+  }
+}
+
+async function sendRecording() {
+  const audioBlob = new Blob(audioChunks, { type: "audio/webm" });
+  document.getElementById("voiceAudio").style.display = "none";
+  await sendAudioToServer(audioBlob, "recording.webm");
+}
+
+// ---------- Find out how long an audio/video file is, before uploading ----------
+function getMediaDuration(file) {
+  return new Promise(resolve => {
+    const url = URL.createObjectURL(file);
+    const media = document.createElement(file.type.startsWith("video/") ? "video" : "audio");
+    const done = value => { URL.revokeObjectURL(url); resolve(value); };
+    const timer = setTimeout(() => done(null), 4000);
+    media.preload = "metadata";
+    media.onloadedmetadata = () => {
+      clearTimeout(timer);
+      done(isFinite(media.duration) ? media.duration : null);
+    };
+    media.onerror = () => { clearTimeout(timer); done(null); };
+    media.src = url;
+  });
+}
+
+// ---------- Speech to Speech: File Upload (audio or video) ----------
+async function uploadAudioFile() {
+  const fileInput = document.getElementById("audioFileInput");
+  const status = document.getElementById("voiceStatus");
+  const audioEl = document.getElementById("voiceAudio");
+
+  if (!fileInput.files.length) {
+    alert("Please choose a file first.");
+    return;
+  }
+  const file = fileInput.files[0];
+  const ext = getExt(file.name);
+
+  // A PDF, Word, text file or image does not belong here
+  if (DOCLIKE_EXTS.includes(ext)) {
+    clearResult(status, audioEl);
+    setStatus(status, "⚠️ This looks like a document or an image, not audio or video. Use the file upload in the Text → Speech section above to read text from it.", "error");
+    return;
+  }
+
+  // Size check
+  if (file.size > LIMITS.max_audio_mb * 1024 * 1024) {
+    clearResult(status, audioEl);
+    const mb = (file.size / (1024 * 1024)).toFixed(1);
+    setStatus(status, `⚠️ This file is ${mb} MB. The limit is ${LIMITS.max_audio_mb} MB.`, "error");
+    return;
+  }
+
+  // Length check
+  audioEl.pause();
+  audioEl.style.display = "none";
+  setStatus(status, "Checking the file...", "loading");
+  const duration = await getMediaDuration(file);
+  if (duration !== null && duration > LIMITS.max_audio_seconds) {
+    setStatus(status, `⚠️ This file is ${Math.round(duration)} seconds long. The limit is ${LIMITS.max_audio_seconds} seconds.`, "error");
+    return;
+  }
+
+  const isVideo = file.type.startsWith("video/");
+  setStatus(status, isVideo
+    ? "Extracting and processing audio from video... please wait."
+    : "Uploading and processing...", "loading");
+
+  await sendAudioToServer(file);
+}
+
+// ---------- Shared function used by both recording and file upload ----------
+async function sendAudioToServer(audioFile, filename = null) {
+  const sourceLang = document.getElementById("sourceLang").value;
+  const targetLang = document.getElementById("targetLang2").value;
+  const status = document.getElementById("voiceStatus");
+  const audioEl = document.getElementById("voiceAudio");
+
+  const voice = document.getElementById("voicePreset").value;
+
+  const formData = new FormData();
+  formData.append("audio", audioFile, filename || audioFile.name);
+  formData.append("source_lang", sourceLang);
+  formData.append("target_lang", targetLang);
+  formData.append("voice", voice);
+
+  try {
+    const res = await fetch(`${API_BASE}/speech-to-speech`, {
+      method: "POST",
+      body: formData
+    });
+
+    if (res.status === 400) {
+      const errorData = await res.json();
+      setStatus(status, "⚠️ " + errorData.message, "error");
+      return;
+    }
+
+    if (!res.ok) throw new Error(`Request failed with status ${res.status}`);
+
+    const blob = await res.blob();
+    audioEl.src = URL.createObjectURL(blob);
+    audioEl.style.display = "block";
+    setStatus(status, "Done!", "success");
+  } catch (err) {
+    setStatus(status, "Error processing speech. Check server is running.", "error");
+    console.error("Speech-to-speech error:", err);
+  }
+}
+
+// ---------- Start: show the limits as soon as the page opens ----------
+renderLimitHints();
+loadLimits();
+</script>
+
+</body>
+</html>
